@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Orange Line Metro — DSA & Ticketing System</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 24px; background: #f5f7fa; color: #1f2937; }
+    h1 { color: #ea580c; margin-bottom: 4px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; margin-top: 18px; }
+    .card { background: #fff; border-radius: 10px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    select, input, button { padding: 8px 10px; margin: 6px 4px 6px 0; border-radius: 6px; border: 1px solid #cbd5e1; }
+    button { background: #ea580c; color: #fff; border: none; cursor: pointer; font-weight: bold; }
+    button:hover { background: #c2410c; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+    th, td { border-bottom: 1px solid #e2e8f0; padding: 8px; text-align: left; }
+    pre { background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Orange Line Train — DSA & Ticket Gate System</h1>
+  <p>Graph, Min-Heap Dijkstra, BFS, Doubly Linked List, Stack, Queue &amp; Recursion Demo</p>
+
+  <div class="grid">
+    <div class="card">
+      <h2>1. Route Planner &amp; Complexity</h2>
+      <label>From:</label>
+      <select id="fromStop"></select>
+      <label>To:</label>
+      <select id="toStop"></select>
+      <label>Optimize:</label>
+      <select id="mode">
+        <option value="time">Avg Time (min)</option>
+        <option value="km">Avg Distance (km)</option>
+      </select>
+      <button onclick="findRoute()">Find Route</button>
+      <pre id="routeOutput">Select stops and click Find Route...</pre>
+    </div>
+
+    <div class="card">
+      <h2>2. Ticket Entry &amp; Exit Gate</h2>
+      <div>
+        <strong>Entry Gate:</strong><br />
+        <input id="passengerName" placeholder="Passenger Name" value="Ali Raza" />
+        <select id="entryStop"></select>
+        <button onclick="enterGate()">Enter Gate</button>
+      </div>
+      <hr />
+      <div>
+        <strong>Exit Gate:</strong><br />
+        <input id="ticketIdInput" placeholder="Ticket ID (e.g. OL-1001)" />
+        <select id="exitStop"></select>
+        <button onclick="exitGate()">Exit Gate</button>
+      </div>
+      <pre id="ticketOutput">Entry or exit a ticket to see receipt...</pre>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top: 18px;">
+    <h2>3. Orange Line Stops (Location, Avg km &amp; Avg Time to Next)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Station</th>
+          <th>Location (Lat, Lng)</th>
+          <th>Avg km to Next</th>
+          <th>Avg min to Next</th>
+          <th>Zone</th>
+        </tr>
+      </thead>
+      <tbody id="stationsTable"></tbody>
+    </table>
+  </div>
+
+  <script>
+    const API = "http://localhost:4000/api";
+
+    async function loadStations() {
+      const res = await fetch(`${API}/stations`);
+      const data = await res.json();
+      const stops = data.forwardChain;
+
+      const selects = ["fromStop", "toStop", "entryStop", "exitStop"];
+      selects.forEach((id) => {
+        const el = document.getElementById(id);
+        el.innerHTML = stops.map((s) => `<option value="${s.id}">${s.id} - ${s.name}</option>`).join("");
+      });
+      document.getElementById("toStop").value = "S05";
+      document.getElementById("exitStop").value = "S05";
+
+      document.getElementById("stationsTable").innerHTML = stops
+        .map(
+          (s) => `
+          <tr>
+            <td>${s.id}</td>
+            <td>${s.name}</td>
+            <td>${s.lat}, ${s.lng}</td>
+            <td>${s.avgKmToNext ?? "Terminal"}</td>
+            <td>${s.avgMinToNext ?? "Terminal"}</td>
+            <td>${s.zone}</td>
+          </tr>`
+        )
+        .join("");
+    }
+
+    async function findRoute() {
+      const from = document.getElementById("fromStop").value;
+      const to = document.getElementById("toStop").value;
+      const mode = document.getElementById("mode").value;
+      const res = await fetch(`${API}/route?from=${from}&to=${to}&mode=${mode}`);
+      const data = await res.json();
+      document.getElementById("routeOutput").textContent = JSON.stringify(data, null, 2);
+    }
+
+    async function enterGate() {
+      const passengerName = document.getElementById("passengerName").value;
+      const stationId = document.getElementById("entryStop").value;
+      const res = await fetch(`${API}/ticket/enter`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ passengerName, stationId })
+      });
+      const data = await res.json();
+      if (data.ticket) {
+        document.getElementById("ticketIdInput").value = data.ticket.ticketId;
+      }
+      document.getElementById("ticketOutput").textContent = JSON.stringify(data, null, 2);
+    }
+
+    async function exitGate() {
+      const ticketId = document.getElementById("ticketIdInput").value;
+      const exitStationId = document.getElementById("exitStop").value;
+      const res = await fetch(`${API}/ticket/exit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ticketId, exitStationId })
+      });
+      const data = await res.json();
+      document.getElementById("ticketOutput").textContent = JSON.stringify(data, null, 2);
+    }
+
+    loadStations();
+  </script>
+</body>
+</html>
