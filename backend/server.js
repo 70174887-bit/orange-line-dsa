@@ -1,3 +1,4 @@
+const path = require("path");
 const express = require("express");
 const cors = require("cors");
 
@@ -339,6 +340,10 @@ const activeTickets = new Map();
 const completedJourneys = [];
 let ticketCounter = 1001;
 
+app.get("/api/health", (req, res) => {
+  res.json({ status: "ok", stationsCount: STATIONS.length });
+});
+
 app.get("/api/stations", (req, res) => {
   res.json({
     forwardChain: stationList.traverseForward(),
@@ -352,22 +357,23 @@ app.get("/api/route", (req, res) => {
   if (!metroGraph.nodes.has(from) || !metroGraph.nodes.has(to)) {
     return res.status(400).json({ error: "Invalid 'from' or 'to' station ID." });
   }
+  const safeMode = mode === "km" ? "km" : "time";
   res.json({
-    primaryRoute: dijkstraRoute(from, to, mode),
+    primaryRoute: dijkstraRoute(from, to, safeMode),
     bfsComparison: bfsRoute(from, to),
     recursivePaths: findAllPathsRecursive(from, to)
   });
 });
 
 app.post("/api/ticket/enter", (req, res) => {
-  const { passengerName, stationId } = req.body;
+  const { passengerName, stationId } = req.body || {};
   if (!metroGraph.nodes.has(stationId)) {
     return res.status(400).json({ error: "Invalid entry station ID." });
   }
   const ticketId = `OL-${ticketCounter++}`;
   const ticket = {
     ticketId,
-    passengerName: passengerName || "Passenger",
+    passengerName: (passengerName || "Passenger").trim() || "Passenger",
     entryStationId: stationId,
     entryStationName: metroGraph.nodes.get(stationId).name,
     entryTime: new Date().toISOString(),
@@ -380,8 +386,9 @@ app.post("/api/ticket/enter", (req, res) => {
 });
 
 app.post("/api/ticket/exit", (req, res) => {
-  const { ticketId, exitStationId } = req.body;
-  const ticket = activeTickets.get(ticketId);
+  const { ticketId, exitStationId } = req.body || {};
+  const normalizedId = (ticketId || "").trim();
+  const ticket = activeTickets.get(normalizedId);
   if (!ticket) return res.status(404).json({ error: "Active ticket not found." });
   if (!metroGraph.nodes.has(exitStationId)) return res.status(400).json({ error: "Invalid exit station ID." });
 
@@ -402,13 +409,30 @@ app.post("/api/ticket/exit", (req, res) => {
     status: "COMPLETED"
   };
 
-  activeTickets.delete(ticketId);
+  activeTickets.delete(normalizedId);
   completedJourneys.unshift(receipt);
-  gateAuditStack.push({ type: "EXIT", ticketId, stationId: exitStationId, farePkr, at: exitTime });
+  gateAuditStack.push({ type: "EXIT", ticketId: normalizedId, stationId: exitStationId, farePkr, at: exitTime });
   res.json({ message: "Exit gate opened", receipt });
+});
+
+app.get("/api/audit", (req, res) => {
+  res.json({
+    activeTicketsCount: activeTickets.size,
+    boardingQueue: boardingQueue.toArray(),
+    gateAuditStack: gateAuditStack.toArray(),
+    recentJourneys: completedJourneys.slice(0, 20)
+  });
+});
+
+// Serve frontend automatically when opened from the same Express server
+const frontendDir = path.join(__dirname, "..", "frontend");
+app.use(express.static(frontendDir));
+app.get("*", (req, res, next) => {
+  if (req.path.startsWith("/api/")) return next();
+  res.sendFile(path.join(frontendDir, "index.html"));
 });
 
 const PORT = process.env.PORT || 4000;
 app.listen(PORT, () => {
-  console.log(`Orange Line DSA Backend running on http://localhost:${PORT}`);
+  console.log(`Orange Line DSA running on http://localhost:${PORT}`);
 });
