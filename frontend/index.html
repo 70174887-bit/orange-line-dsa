@@ -15,11 +15,13 @@
     table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
     th, td { border-bottom: 1px solid #e2e8f0; padding: 8px; text-align: left; }
     pre { background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 12px; }
+    .status { font-size: 13px; color: #475569; margin: 6px 0 0; }
   </style>
 </head>
 <body>
-  <h1>Orange Line Train — DSA & Ticket Gate System</h1>
+  <h1>Orange Line Train — DSA &amp; Ticket Gate System</h1>
   <p>Graph, Min-Heap Dijkstra, BFS, Doubly Linked List, Stack, Queue &amp; Recursion Demo</p>
+  <p class="status" id="apiStatus">API: checking...</p>
 
   <div class="grid">
     <div class="card">
@@ -74,34 +76,44 @@
   </div>
 
   <script>
-    const API = "http://localhost:4000/api";
+    const API =
+      window.location.protocol === "file:" || window.location.port === "5500"
+        ? "http://localhost:4000/api"
+        : `${window.location.origin}/api`;
+
+    document.getElementById("apiStatus").textContent = `API: ${API}`;
 
     async function loadStations() {
-      const res = await fetch(`${API}/stations`);
-      const data = await res.json();
-      const stops = data.forwardChain;
+      try {
+        const res = await fetch(`${API}/stations`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const stops = data.forwardChain;
 
-      const selects = ["fromStop", "toStop", "entryStop", "exitStop"];
-      selects.forEach((id) => {
-        const el = document.getElementById(id);
-        el.innerHTML = stops.map((s) => `<option value="${s.id}">${s.id} - ${s.name}</option>`).join("");
-      });
-      document.getElementById("toStop").value = "S05";
-      document.getElementById("exitStop").value = "S05";
+        const selects = ["fromStop", "toStop", "entryStop", "exitStop"];
+        selects.forEach((id) => {
+          const el = document.getElementById(id);
+          el.innerHTML = stops.map((s) => `<option value="${s.id}">${s.id} - ${s.name}</option>`).join("");
+        });
+        document.getElementById("toStop").value = "S05";
+        document.getElementById("exitStop").value = "S05";
 
-      document.getElementById("stationsTable").innerHTML = stops
-        .map(
-          (s) => `
-          <tr>
-            <td>${s.id}</td>
-            <td>${s.name}</td>
-            <td>${s.lat}, ${s.lng}</td>
-            <td>${s.avgKmToNext ?? "Terminal"}</td>
-            <td>${s.avgMinToNext ?? "Terminal"}</td>
-            <td>${s.zone}</td>
-          </tr>`
-        )
-        .join("");
+        document.getElementById("stationsTable").innerHTML = stops
+          .map(
+            (s) => `
+            <tr>
+              <td>${s.id}</td>
+              <td>${s.name}</td>
+              <td>${s.lat}, ${s.lng}</td>
+              <td>${s.avgKmToNext ?? "Terminal"}</td>
+              <td>${s.avgMinToNext ?? "Terminal"}</td>
+              <td>${s.zone}</td>
+            </tr>`
+          )
+          .join("");
+      } catch (err) {
+        document.getElementById("apiStatus").textContent = `API Error: ${err.message} (backend chal raha hai?)`;
+      }
     }
 
     async function findRoute() {
